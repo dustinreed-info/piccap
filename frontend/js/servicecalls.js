@@ -124,8 +124,73 @@ function checkRoot() {
   }, 3000);
 }
 
+// Show the useful backend name without letting the library path crowd out FPS.
+function captureBackend(running, backend) {
+  if (!running) return 'Not capturing';
+  return backend ? `Capturing with ${backend.replace(/^lib(.+)_backend\.so$/, '$1')}` : 'Capturing';
+}
+
+let lastTimingSample = null;
+let lastTimingChange = 0;
+
+// Use the service's existing 60-frame averages. Waiting for the next video
+// frame is outside the capture budget and is shown separately.
+function showCaptureTiming(result) {
+  const panel = document.getElementById('captureTiming');
+  if (!panel) return;
+  panel.style.display = 'none';
+  if (!result || !result.isRunning || !Number.isFinite(result.framerate) || result.framerate <= 0) {
+    lastTimingSample = null;
+    return;
+  }
+  // Suppress a frozen window after two missed polls. Allow longer than two
+  // sample windows for slow capture rates and reset on service restart.
+  if (Number.isInteger(result.deliveries)) {
+    const now = Date.now();
+    if (lastTimingSample !== result.deliveries || now < lastTimingChange) {
+      lastTimingSample = result.deliveries;
+      lastTimingChange = now;
+    }
+    if (now - lastTimingChange >= Math.max(8000, 120000 / result.framerate)) return;
+  }
+  const {
+    waitAverageUs: wait, videoAverageUs: video, blankAverageUs: blank,
+    uiAverageUs: ui, alphaAverageUs: alpha, convertAverageUs: convert,
+    processAverageUs: process, sendAverageUs: send, releaseAverageUs: release,
+    uiReadsLast60: reads, overBudgetLast60: over,
+  } = result;
+  const timings = [wait, video, blank, ui, alpha, convert, process, send, release];
+  if (!timings.every((n) => Number.isFinite(n) && n >= 0)
+    || ![reads, over].every((n) => Number.isInteger(n) && n >= 0 && n <= 60)) return;
+
+  const stages = [
+    ['Video', video + blank],
+    ['UI', ui],
+    ['Alpha', alpha],
+    ['Convert', convert],
+    ['Send', process + send + release],
+  ];
+  const work = stages.reduce((sum, [, us]) => sum + us, 0);
+  const ms = (value) => `${(value / 1000).toFixed(2)} ms`;
+  stages.forEach(([label, us]) => {
+    document.getElementById(`time${label}`).textContent = ms(us);
+    document.getElementById(`bar${label}`).style.width = `${work ? (100 * us) / work : 0}%`;
+  });
+  document.getElementById('timingWork').textContent = `${ms(work)} work`;
+  document.getElementById('timingWait').textContent = `${ms(wait)} waiting`;
+  document.getElementById('timingReads').textContent = `${reads} UI reads`;
+  const { frameBudgetUs: budget, alphaChecksLast60: checks, transparentLast60: clear } = result;
+  const hasCounts = Number.isInteger(checks) && checks >= 0 && checks <= reads
+    && Number.isInteger(clear) && clear >= 0 && clear <= checks;
+  document.getElementById('timingClear').textContent = hasCounts && checks
+    ? `${clear} of ${checks} overlays clear` : '';
+  document.getElementById('timingBudget').textContent = Number.isInteger(budget) && budget > 0 && budget <= 1000000
+    ? `${over} over ${ms(budget)}` : `${over} over budget`;
+  panel.style.display = 'block';
+}
+
 function getStatus() {
-  document.getElementById('txtInfoState').innerHTML = 'Getting status info..';
+  document.getElementById('txtInfoState').textContent = 'Getting status info..';
   /* eslint-disable no-undef */
   webOS.service.request(
     'luna://org.webosbrew.piccap.service',
@@ -133,24 +198,26 @@ function getStatus() {
       method: 'status',
       parameters: {},
       onSuccess(result) {
+        showCaptureTiming(result.returnValue === true ? result : null);
         if (result.returnValue === true) {
-          document.getElementById('txtServiceVersion').innerHTML = result.version;
-          document.getElementById('txtServiceStatus').innerHTML = result.isRunning ? 'Capturing' : 'Not capturing';
+          document.getElementById('txtServiceVersion').textContent = result.version;
+          document.getElementById('txtServiceStatus').textContent = result.isRunning ? 'Capturing' : 'Not capturing';
 
-          document.getElementById('txtInfoReceiver').innerHTML = result.connected ? 'Connected' : 'Disconnected';
-          document.getElementById('txtInfoVideo').innerHTML = result.videoRunning ? `Capturing with ${result.videoBackend}` : 'Not capturing';
-          document.getElementById('txtInfoUI').innerHTML = result.uiRunning ? `Capturing with ${result.uiBackend}` : 'Not capturing';
-          document.getElementById('txtInfoFPS').innerHTML = result.framerate.toFixed(2); /* Round to 2 decimal points */
+          document.getElementById('txtInfoReceiver').textContent = result.connected ? 'Connected' : 'Disconnected';
+          document.getElementById('txtInfoVideo').textContent = captureBackend(result.videoRunning, result.videoBackend);
+          document.getElementById('txtInfoUI').textContent = captureBackend(result.uiRunning, result.uiBackend);
+          document.getElementById('txtInfoFPS').textContent = Number.isFinite(result.framerate) ? result.framerate.toFixed(2) : 'n/a';
 
-          document.getElementById('txtInfoState').innerHTML = 'Status info refreshed';
+          document.getElementById('txtInfoState').textContent = 'Status info refreshed';
         } else {
           logIt('Getting status info from PicCap-Service failed! Return value false!');
-          document.getElementById('txtInfoState').innerHTML = 'Getting status info failed!';
+          document.getElementById('txtInfoState').textContent = 'Getting status info failed!';
         }
       },
       onFailure(result) {
+        showCaptureTiming(null);
         logIt(`Getting status info from PicCap-Service failed! Code: ${result.errorCode}`);
-        document.getElementById('txtInfoState').innerHTML = 'Getting status info failed!';
+        document.getElementById('txtInfoState').textContent = 'Getting status info failed!';
       },
     },
   );

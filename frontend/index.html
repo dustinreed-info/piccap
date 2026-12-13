@@ -41,6 +41,29 @@
         <div class="btns blueMode">
           <button onclick="serviceReload()" id="btnServiceReload">Reload</button>
         </div>
+        <section id="captureTiming" aria-label="Capture timing" style="display:none">
+          <div class="timingHeader">
+            <h2>Capture timing</h2>
+            <span id="timingWork"></span>
+            <span id="timingWait"></span>
+          </div>
+          <div class="timingBar" aria-hidden="true">
+            <span id="barVideo"></span><span id="barUI"></span><span id="barAlpha"></span><span id="barConvert"></span><span id="barSend"></span>
+          </div>
+          <div class="timingStages">
+            <div>Video + check<strong id="timeVideo"></strong></div>
+            <div>UI capture<strong id="timeUI"></strong></div>
+            <div>Alpha scan<strong id="timeAlpha"></strong></div>
+            <div>Conversion<strong id="timeConvert"></strong></div>
+            <div>Process + send<strong id="timeSend"></strong></div>
+          </div>
+          <div class="timingFooter">
+            <span>Last 60 frames</span>
+            <span id="timingReads"></span>
+            <span id="timingClear"></span>
+            <span id="timingBudget"></span>
+          </div>
+        </section>
       </div>
       
       <div id="settings" class="settings blueMode">

@@ -12,10 +12,11 @@ const servicecalls = fs.readFileSync(path.join(root, 'frontend/js/servicecalls.j
 
 // Exercise the real UI and service callbacks with an in-memory Luna service.
 // Network contributor lookups and startup timers are excluded from settings tests.
-function app() {
+function app(clock = Date) {
   const elements = new Map();
   const requests = [];
   const context = {
+    Date: clock,
     packageJSON: JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')),
     console: { log() {}, error() {} },
     require(name) {
@@ -58,6 +59,12 @@ function app() {
 
   return {
     element: context.document.getElementById,
+    status() {
+      context.getStatus();
+      const request = requests.pop();
+      assert.equal(request.method, 'status');
+      return request;
+    },
     load(overrides = {}) {
       context.serviceReload();
       const request = requests.pop();
@@ -161,4 +168,75 @@ test('loading settings clears stale capture quirks', () => {
   assert.equal(page.element('checkSettingsQUIRK_DILE_VT_NO_FREEZE_CAPTURE').checked, false);
   assert.equal(page.element('checkSettingsQUIRK_VTCAPTURE_FORCE_CAPTURE').checked, false);
   assert.equal(page.save().quirks, 0);
+});
+
+const capture = {
+  returnValue: true, isRunning: true, framerate: 49.97, deliveries: 240,
+  waitAverageUs: 1900, videoAverageUs: 350, blankAverageUs: 150,
+  uiAverageUs: 5000, alphaAverageUs: 13000, convertAverageUs: 0,
+  processAverageUs: 40, sendAverageUs: 1450, releaseAverageUs: 10,
+  uiReadsLast60: 60, overBudgetLast60: 58,
+};
+
+test('capture timing separates waiting from work and preserves the service frame budget', () => {
+  const page = app();
+  page.status().onSuccess(capture);
+  assert.equal(page.element('captureTiming').style.display, 'block');
+  assert.equal(page.element('timingWork').textContent, '20.00 ms work');
+  assert.equal(page.element('timingWait').textContent, '1.90 ms waiting');
+  assert.equal(page.element('timeVideo').textContent, '0.50 ms');
+  assert.equal(page.element('timeSend').textContent, '1.50 ms');
+  assert.equal(page.element('barAlpha').style.width, '65%');
+  assert.equal(page.element('timingBudget').textContent, '58 over budget');
+  assert.equal(page.element('timingReads').textContent, '60 UI reads');
+  assert.equal(page.element('txtInfoFPS').textContent, '49.97');
+});
+
+test('stopped, older or incomplete responses clear the last timing sample', () => {
+  const page = app();
+  for (const fields of [{ isRunning: false }, { returnValue: false }, { framerate: 0 },
+    { alphaAverageUs: undefined }, { uiReadsLast60: 61 }, { waitAverageUs: -1 }]) {
+    page.status().onSuccess(capture);
+    page.status().onSuccess({ ...capture, ...fields });
+    assert.equal(page.element('captureTiming').style.display, 'none');
+  }
+  page.status().onSuccess(capture);
+  page.status().onFailure({ errorCode: 1 });
+  assert.equal(page.element('captureTiming').style.display, 'none');
+});
+
+test('optional transparency and budget counters describe the active capture window', () => {
+  const page = app();
+  const status = { ...capture, frameBudgetUs: 16666, alphaChecksLast60: 60, transparentLast60: 59,
+    videoRunning: true, videoBackend: 'libvtcapture_backend.so' };
+  page.status().onSuccess(status);
+  assert.equal(page.element('timingClear').textContent, '59 of 60 overlays clear');
+  assert.equal(page.element('timingBudget').textContent, '58 over 16.67 ms');
+  assert.equal(page.element('txtInfoVideo').textContent, 'Capturing with vtcapture');
+  page.status().onSuccess({ ...status, transparentLast60: 61, frameBudgetUs: 0 });
+  assert.equal(page.element('timingClear').textContent, '');
+  assert.equal(page.element('timingBudget').textContent, '58 over budget');
+  page.status().onSuccess(capture);
+  assert.equal(page.element('timingClear').textContent, '');
+});
+
+test('a stopped delivery counter expires and recovers without invalidating slow captures', () => {
+  let now = 1000;
+  const page = app({ now: () => now });
+  function update(data) {
+    page.status().onSuccess(data);
+    return page.element('captureTiming').style.display;
+  }
+  assert.equal(update(capture), 'block');
+  now += 4000;
+  assert.equal(update(capture), 'block');
+  now += 4000;
+  assert.equal(update(capture), 'none');
+  const slow = { ...capture, deliveries: 60, framerate: 5 };
+  assert.equal(update(slow), 'block');
+  now += 12000;
+  assert.equal(update(slow), 'block');
+  now += 12000;
+  assert.equal(update(slow), 'none');
+  assert.equal(update({ ...slow, deliveries: 120 }), 'block');
 });
