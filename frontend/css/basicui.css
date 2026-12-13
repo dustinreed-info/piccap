@@ -139,6 +139,7 @@ nav{
 #captureTiming .timingBar span {
   height: 12px;
 }
+#timingLead { color: #bce7ff; }
 #captureTiming .timingStages div {
   width: 20%;
   font-size: 18px;
@@ -159,6 +160,7 @@ nav{
 #timeConvert { color: #c6b7ff; }
 #timeSend { color: #ffaec4; }
 #captureTiming .timingFooter {
+  flex-wrap: wrap;
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid rgba(255,255,255,.25);

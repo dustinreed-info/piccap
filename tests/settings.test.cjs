@@ -187,9 +187,18 @@ test('capture timing separates waiting from work and preserves the service frame
   assert.equal(page.element('timeVideo').textContent, '0.50 ms');
   assert.equal(page.element('timeSend').textContent, '1.50 ms');
   assert.equal(page.element('barAlpha').style.width, '65%');
+  assert.equal(page.element('timingLead').textContent, 'UI + alpha · 65% of work');
   assert.equal(page.element('timingBudget').textContent, '58 over budget');
   assert.equal(page.element('timingReads').textContent, '60 UI reads');
   assert.equal(page.element('txtInfoFPS').textContent, '49.97');
+});
+
+test('largest workload clears when three or fewer frames exceed budget', () => {
+  const page = app();
+  page.status().onSuccess({ ...capture, convertAverageUs: 30000, overBudgetLast60: 4 });
+  assert.equal(page.element('timingLead').textContent, 'Conversion · 60% of work');
+  page.status().onSuccess({ ...capture, overBudgetLast60: 3 });
+  assert.equal(page.element('timingLead').textContent, 'Last 60 frames');
 });
 
 test('stopped, older or incomplete responses clear the last timing sample', () => {

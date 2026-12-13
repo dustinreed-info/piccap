@@ -171,6 +171,12 @@ function showCaptureTiming(result) {
     ['Send', process + send + release],
   ];
   const work = stages.reduce((sum, [, us]) => sum + us, 0);
+  const names = {
+    Video: 'Video', UI: 'UI capture', Alpha: 'UI + alpha', Convert: 'Conversion', Send: 'Process + send',
+  };
+  const [lead, peak] = stages.reduce((a, b) => (a[1] >= b[1] ? a : b));
+  document.getElementById('timingLead').textContent = work && over > 3
+    ? `${names[lead]} · ${Math.round((100 * peak) / work)}% of work` : 'Last 60 frames';
   const ms = (value) => `${(value / 1000).toFixed(2)} ms`;
   stages.forEach(([label, us]) => {
     document.getElementById(`time${label}`).textContent = ms(us);
