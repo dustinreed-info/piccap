@@ -140,6 +140,12 @@ nav{
   height: 12px;
 }
 #timingLead { color: #bce7ff; }
+#timingIncident {
+  margin-top: 8px;
+  color: #ffd373;
+  font-size: 18px;
+  font-weight: bold;
+}
 #captureTiming .timingStages div {
   width: 20%;
   font-size: 18px;

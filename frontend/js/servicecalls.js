@@ -133,8 +133,26 @@ function captureBackend(running, backend) {
 let lastTimingSample = null;
 let lastTimingChange = 0;
 
-// Use the service's existing 60-frame averages. Waiting for the next video
-// frame is outside the capture budget and is shown separately.
+function showLastSlowdown(history) {
+  const note = document.getElementById('timingIncident');
+  note.style.display = 'none';
+  note.textContent = '';
+  if (!history || !Array.isArray(history.windows) || history.windows.length > 5
+    || ![1, 2].includes(history.trigger)) return;
+  const sample = history.windows[history.trigger];
+  if (!sample || !Number.isFinite(sample.framerate) || sample.framerate <= 0
+    || sample.framerate >= 30 || !Number.isFinite(sample.longestGapUs)
+    || sample.longestGapUs < 0 || sample.longestGapUs > 4294967295) return;
+  const fields = ['wait', 'video', 'blank', 'ui', 'alpha', 'convert', 'process', 'send', 'release'];
+  const values = fields.map((key) => sample[`${key}AverageUs`]);
+  if (!values.every((value) => Number.isFinite(value) && value >= 0 && value <= 4294967295)) return;
+  const peak = Math.max(...values);
+  const stage = ['Wait', 'Video', 'Blank check', 'UI capture', 'UI + alpha', 'Conversion',
+    'Composition', 'Send', 'Release'][values.indexOf(peak)];
+  note.textContent = `Last dip · ${sample.framerate.toFixed(2)} fps · ${Math.round(sample.longestGapUs / 1000)} ms peak gap · ${stage} ${(peak / 1000).toFixed(1)} ms avg`;
+  note.style.display = 'block';
+}
+
 function showCaptureTiming(result) {
   const panel = document.getElementById('captureTiming');
   if (!panel) return;
@@ -192,6 +210,7 @@ function showCaptureTiming(result) {
     ? `${clear} of ${checks} overlays clear` : '';
   document.getElementById('timingBudget').textContent = Number.isInteger(budget) && budget > 0 && budget <= 1000000
     ? `${over} over ${ms(budget)}` : `${over} over budget`;
+  showLastSlowdown(result.lastSlowdown);
   panel.style.display = 'block';
 }
 

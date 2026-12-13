@@ -249,3 +249,20 @@ test('a stopped delivery counter expires and recovers without invalidating slow 
   assert.equal(update(slow), 'none');
   assert.equal(update({ ...slow, deliveries: 120 }), 'block');
 });
+
+test('last slowdown remains separate from the live rate and clears with older replies', () => {
+  const page = app();
+  const dip = { ...capture, longestGapUs: 102000, framerate: 18.58, convertAverageUs: 37000 };
+  const lastSlowdown = { trigger: 1, windows: [capture, dip, capture] };
+  page.status().onSuccess({ ...capture, lastSlowdown });
+  const note = page.element('timingIncident');
+  assert.equal(note.style.display, 'block');
+  assert.equal(note.textContent, 'Last dip · 18.58 fps · 102 ms peak gap · Conversion 37.0 ms avg');
+  assert.equal(page.element('txtInfoFPS').textContent, '49.97');
+  for (const history of [null, {}, { ...lastSlowdown, trigger: 99 },
+    { trigger: 1, windows: [capture, { ...dip, waitAverageUs: -1 }] }]) {
+    page.status().onSuccess({ ...capture, lastSlowdown: history });
+    assert.equal(note.style.display, 'none');
+    assert.equal(note.textContent, '');
+  }
+});
