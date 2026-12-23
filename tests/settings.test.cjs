@@ -82,6 +82,10 @@ function app(clock = Date) {
         ...overrides,
       });
     },
+    trySave() {
+      context.serviceSaveSettings();
+      return requests.pop();
+    },
     save() {
       context.serviceSaveSettings();
       const request = requests.pop();
@@ -175,6 +179,22 @@ test('loading settings clears stale capture quirks', () => {
   assert.equal(page.element('checkSettingsQUIRK_DILE_VT_NO_FREEZE_CAPTURE').checked, false);
   assert.equal(page.element('checkSettingsQUIRK_VTCAPTURE_FORCE_CAPTURE').checked, false);
   assert.equal(page.save().quirks, 0);
+});
+
+test('capture quirks without a control survive a save', () => {
+  const page = app();
+  page.load({ quirks: 0x16A });
+  page.element('checkSettingsQUIRK_VTCAPTURE_FORCE_CAPTURE').checked = false;
+  assert.equal(page.save().quirks, 0x6A);
+  page.load({ quirks: 0 });
+  assert.equal(page.save().quirks, 0);
+});
+
+test('nothing is saved before the settings are loaded', () => {
+  const page = app();
+  assert.equal(page.trySave(), undefined);
+  page.load();
+  assert.equal(page.trySave().method, 'setSettings');
 });
 
 const capture = {

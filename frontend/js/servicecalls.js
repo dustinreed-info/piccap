@@ -9,6 +9,10 @@ const availableQuirks = {
   QUIRK_VTCAPTURE_FORCE_CAPTURE: '0x100',
 };
 
+// Settings of the service this page has no control for, and whether they are known yet.
+let otherQuirks = 0;
+let settingsLoaded = false;
+
 let isRoot = false;
 let rootingInProgress = false;
 
@@ -308,6 +312,10 @@ function getSettings() {
             /* eslint-enable eqeqeq */
           });
 
+          otherQuirks = Object.keys(availableQuirks)
+            .reduce((rest, quirk) => rest & ~availableQuirks[quirk], result.quirks);
+          settingsLoaded = true;
+
           document.getElementById('checkSettingsVSync').checked = result.vsync;
           document.getElementById('checkSettingsAutostart').checked = result.autostart;
           document.getElementById('checkSettingsNoHDR').checked = result.nohdr;
@@ -370,6 +378,7 @@ window.serviceResetSettings = () => {
     novideo: false,
     nogui: false,
 
+    'unix-socket': false,
     address: '',
     port: 19400,
     priority: 150,
@@ -391,9 +400,14 @@ window.serviceResetSettings = () => {
 };
 
 window.serviceSaveSettings = () => {
+  if (!settingsLoaded) {
+    // The fields are still empty, saving them would replace the working settings.
+    document.getElementById('txtInfoState').innerHTML = 'Settings are not loaded yet, nothing was saved. Reload them first.';
+    return;
+  }
   document.getElementById('txtInfoState').innerHTML = 'Collecting settings..';
 
-  let quirkcalc = 0;
+  let quirkcalc = otherQuirks;
   Object.keys(availableQuirks).forEach((quirk) => {
     logIt(`Processing quirk: ${quirk}`);
     const quirkval = availableQuirks[quirk];
